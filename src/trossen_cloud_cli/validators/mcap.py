@@ -1,6 +1,7 @@
 """Trossen MCAP dataset validator."""
 
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 
 MCAP_MAGIC = bytes([0x89, 0x4D, 0x43, 0x41, 0x50, 0x30, 0x0D, 0x0A])
@@ -183,3 +184,25 @@ def _read_prefixed_string(data: bytes, offset: int) -> tuple[str | None, int]:
     if offset + str_len > len(data):
         return None, offset
     return data[offset : offset + str_len].decode("utf-8", errors="replace"), offset + str_len
+
+
+def read_recording_start_time(path: Path) -> datetime | None:
+    """Read the recording start time from a Trossen MCAP file's metadata.
+
+    The SDK records ``recording_start_time`` (nanoseconds since the Unix epoch) in an MCAP
+    metadata record. Returns None when the file cannot be read or the field is absent (e.g. an
+    older recording), so callers fall back to server-side timestamping. Uses the ``mcap`` reader
+    rather than the magic-bytes parser above, since locating a metadata record reliably is what
+    the library is for.
+    """
+    try:
+        from mcap.reader import make_reader
+
+        with open(path, "rb") as f:
+            for record in make_reader(f).iter_metadata():
+                ns = record.metadata.get("recording_start_time")
+                if ns is not None:
+                    return datetime.fromtimestamp(int(ns) / 1_000_000_000, tz=UTC)
+    except Exception:
+        return None
+    return None

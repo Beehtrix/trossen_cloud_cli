@@ -1,5 +1,6 @@
 """Shared types and enums for Trossen CLI."""
 
+from datetime import datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field
@@ -44,6 +45,13 @@ class FileInfo(BaseModel):
     path: str
     size_bytes: int
     content_type: str = "application/octet-stream"
+    recording_start_time: datetime | None = Field(
+        default=None,
+        description=(
+            "Recording start time read from the MCAP metadata; None for non-mcap files or when "
+            "absent. Sent with the upload so episodes list in recording order."
+        ),
+    )
 
 
 class FileUploadState(BaseModel):

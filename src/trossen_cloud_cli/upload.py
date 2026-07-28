@@ -12,6 +12,7 @@ from .config import get_config, get_uploads_dir
 from .output import format_size, print_error, print_info, print_success, print_warning
 from .progress import TransferProgress
 from .types import FileInfo, FileUploadState, UploadState
+from .validators.mcap import read_recording_start_time
 
 
 class UploadError(Exception):
@@ -60,6 +61,11 @@ def collect_files(local_path: Path) -> list[FileInfo]:
                     path=local_path.name,
                     size_bytes=local_path.stat().st_size,
                     content_type=get_content_type(local_path),
+                    recording_start_time=(
+                        read_recording_start_time(local_path)
+                        if local_path.suffix == ".mcap"
+                        else None
+                    ),
                 )
             )
     else:
@@ -74,6 +80,11 @@ def collect_files(local_path: Path) -> list[FileInfo]:
                         path=str(relative_path),
                         size_bytes=file_path.stat().st_size,
                         content_type=get_content_type(file_path),
+                        recording_start_time=(
+                            read_recording_start_time(file_path)
+                            if file_path.suffix == ".mcap"
+                            else None
+                        ),
                     )
                 )
 
@@ -589,7 +600,7 @@ async def create_and_upload_dataset(
             "name": name,
             "type": dataset_type,
             "privacy": privacy,
-            "files": [f.model_dump() for f in files],
+            "files": [f.model_dump(mode="json") for f in files],
         }
         if metadata:
             create_data["dataset_metadata"] = metadata
@@ -674,7 +685,7 @@ async def create_and_upload_model(
         create_data: dict[str, Any] = {
             "name": name,
             "privacy": privacy,
-            "files": [f.model_dump() for f in files],
+            "files": [f.model_dump(mode="json") for f in files],
         }
         if base_model_id:
             create_data["parent_model_id"] = base_model_id

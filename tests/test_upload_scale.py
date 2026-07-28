@@ -3,6 +3,7 @@
 Tests chunked batch operations, error isolation, payload size handling, and resume support.
 """
 
+from datetime import UTC
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -552,3 +553,23 @@ class TestResumeUpload:
         initiated_paths = initiate_calls[0][1]["file_paths"]
         assert len(initiated_paths) == 2
         assert files[1].path not in initiated_paths
+
+
+class TestCollectFilesRecordingStartTime:
+    """collect_files reads recording_start_time from .mcap files (and only those)."""
+
+    def test_sets_recording_start_time_for_mcap_only(self, tmp_path):
+        from datetime import datetime
+        from unittest.mock import patch
+
+        (tmp_path / "episodes").mkdir()
+        (tmp_path / "episodes" / "episode_a1c2.mcap").write_bytes(b"\x89MCAP0\r\n")
+        (tmp_path / "notes.txt").write_text("hi")
+
+        t = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+        with patch("trossen_cloud_cli.upload.read_recording_start_time", return_value=t) as reader:
+            files = {f.path: f for f in collect_files(tmp_path)}
+
+        assert files["episodes/episode_a1c2.mcap"].recording_start_time == t
+        assert files["notes.txt"].recording_start_time is None
+        assert reader.call_count == 1  # only the .mcap file is read

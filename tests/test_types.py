@@ -1,5 +1,7 @@
 """Tests for types module."""
 
+from datetime import UTC
+
 from trossen_cloud_cli.types import (
     DatasetInfo,
     DatasetType,
@@ -129,3 +131,22 @@ def test_model_info():
     assert info.id == "model-123"
     assert info.name == "Test Model"
     assert info.parent_model_id == "base-789"
+
+
+def test_file_info_recording_start_time_serializes_iso():
+    """recording_start_time round-trips and serializes to an ISO string for the request body."""
+    from datetime import datetime
+
+    t = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    fi = FileInfo(path="episodes/episode_a1c2.mcap", size_bytes=1, recording_start_time=t)
+    dumped = fi.model_dump(mode="json")["recording_start_time"]
+    # A JSON string the API can parse back (pydantic renders UTC with a trailing Z).
+    assert isinstance(dumped, str)
+    assert datetime.fromisoformat(dumped.replace("Z", "+00:00")) == t
+
+
+def test_file_info_recording_start_time_defaults_none():
+    """Non-mcap / unset files carry a null recording_start_time."""
+    fi = FileInfo(path="notes.txt", size_bytes=1)
+    assert fi.recording_start_time is None
+    assert fi.model_dump(mode="json")["recording_start_time"] is None

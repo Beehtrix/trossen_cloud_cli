@@ -884,3 +884,12 @@ class TestTypeAliases:
         assert result.exit_code != 0
         assert "invalid" in result.output.lower()
         m.assert_not_called()
+
+
+def test_read_recording_start_time_returns_none_on_non_mcap(tmp_path):
+    """A file that isn't a readable MCAP yields None so callers fall back to server timestamping."""
+    from trossen_cloud_cli.validators.mcap import read_recording_start_time
+
+    f = tmp_path / "not_real.mcap"
+    f.write_bytes(b"not a real mcap file")
+    assert read_recording_start_time(f) is None
