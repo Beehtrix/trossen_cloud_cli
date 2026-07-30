@@ -216,7 +216,11 @@ async def upload_part(
             if progress and bytes_sent_this_attempt > 0:
                 progress.advance_file(filename, -bytes_sent_this_attempt)
             raise
-        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.HTTPStatusError) as e:
+        except (httpx.HTTPStatusError, httpx.TransportError) as e:
+            # httpx.TransportError covers connect/read/write/pool timeouts and network/
+            # protocol errors -- on a slow link a part PUT that outlives the timeout must be
+            # retried, not surfaced as an opaque failure. A <500 status is a permanent client
+            # error (bad/expired presigned URL, auth) and is re-raised without retrying.
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500:
                 raise
             last_error = e
@@ -419,7 +423,10 @@ async def upload_resource(
         config.upload.parallel_files * config.upload.parallel_parts, MAX_UPLOAD_CONNECTIONS
     )
     async with httpx.AsyncClient(
-        timeout=httpx.Timeout(300.0),
+        # No write timeout: a large part streamed over a slow uplink can legitimately take
+        # a long time, and a flat wall-clock cap turns that into a spurious WriteTimeout.
+        # Connect/read/pool stay bounded so a genuinely dead peer still fails fast.
+        timeout=httpx.Timeout(connect=30.0, read=300.0, write=None, pool=60.0),
         limits=httpx.Limits(
             max_connections=max_conns,
             max_keepalive_connections=max_conns,
@@ -469,7 +476,9 @@ async def upload_resource(
                         )
                 except Exception as e:
                     failed_files.append(fp)
-                    print_error(f"Failed to upload {fp}: {e}")
+                    # Use repr: many httpx transport/timeout errors have an empty str(),
+                    # which would otherwise print a blank, undiagnosable "Failed to upload".
+                    print_error(f"Failed to upload {fp}: {e!r}")
                     if progress:
                         progress.complete_file(fp)
                     return

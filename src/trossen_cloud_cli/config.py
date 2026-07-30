@@ -14,8 +14,11 @@ class UploadConfig(BaseModel):
     """
 
     chunk_size_mb: int = 50
-    parallel_parts: int = 8
-    parallel_files: int = 64
+    # Bounded so we don't flood a thin uplink: 64 files x 8 parts = 512 requested PUTs
+    # (capped at 128) starves each stream on a slow link until it times out. 8 x 4 = 32
+    # keeps real parallelism on a fast link while leaving each part enough bandwidth.
+    parallel_parts: int = 4
+    parallel_files: int = 8
 
 
 class DownloadConfig(BaseModel):
