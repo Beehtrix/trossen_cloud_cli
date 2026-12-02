@@ -84,7 +84,16 @@ class ApiClient:
             raise ApiError(403, detail)
 
         if response.status_code == 404:
-            raise ApiError(404, "Resource not found")
+            detail = "Resource not found"
+            try:
+                error_data = response.json()
+                if isinstance(error_data, dict) and (
+                    msg := error_data.get("message") or error_data.get("detail")
+                ):
+                    detail = str(msg)
+            except ValueError:
+                pass
+            raise ApiError(404, detail)
 
         if response.status_code >= 400:
             try:
@@ -97,10 +106,18 @@ class ApiClient:
         if response.status_code == 204:
             return {}
 
+        if not response.content:
+            return {}
+
         try:
             return response.json()
         except ValueError:
-            return {"data": response.text}
+            raise ApiError(
+                response.status_code,
+                f"Expected a JSON response from {response.request.url} but received "
+                f"'{response.headers.get('content-type', 'unknown')}'. "
+                "Check that TROSSEN_API_URL points at the API (usually ending in /api/v1).",
+            ) from None
 
     async def _request_with_retry(
         self,
