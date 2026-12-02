@@ -311,7 +311,13 @@ def test_command_identifier_resolution(tmp_path):
     _write_episodes(tmp_path, ["episode_000042.mcap"])
 
     async def mock_get(path, params=None):
-        return {"id": DATASET_ID}
+        if path == "/users/me":
+            return {"id": "user-1", "username": "alice"}
+        if path == "/datasets/users/user-1/datasets/":
+            return {"items": [{"id": DATASET_ID, "name": "demo"}], "total": 1}
+        if path == f"/datasets/{DATASET_ID}":
+            return {"id": DATASET_ID, "name": "demo"}
+        raise AssertionError(f"unexpected path {path}")
 
     async def mock_post(path, json=None):
         if path.endswith("/episodes/reopen"):

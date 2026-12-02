@@ -117,6 +117,38 @@ class TestDatasetInfo:
         get_mock.assert_called_once_with("/datasets/abc-123")
         assert "test-ds" in result.stdout
 
+    def test_view_resolves_user_name_via_user_collection(self):
+        """
+        <user>/<name> uses /users/me, /datasets/users/{id}/datasets/, then detail.
+        """
+        dataset = {
+            "id": "ds-1",
+            "name": "demo",
+            "type": "trossenmcap",
+            "privacy": "public",
+            "user_id": "user-1",
+            "username": "alice",
+        }
+
+        async def get_side_effect(path, params=None):
+            if path == "/users/me":
+                return {"id": "user-1", "username": "alice"}
+            if path == "/datasets/users/user-1/datasets/":
+                return {"items": [{"id": "ds-1", "name": "demo"}], "total": 1}
+            if path == "/datasets/ds-1":
+                return dataset
+            raise AssertionError(f"unexpected path {path}")
+
+        get_mock = AsyncMock(side_effect=get_side_effect)
+        get_patch = patch("trossen_cloud_cli.api_client.ApiClient.get", get_mock)
+        with mock_auth(), get_patch:
+            result = runner.invoke(app, ["dataset", "view", "alice/demo"])
+        assert result.exit_code == 0
+        assert "demo" in result.stdout
+        assert get_mock.await_args_list[0].args[0] == "/users/me"
+        assert get_mock.await_args_list[1].args[0] == "/datasets/users/user-1/datasets/"
+        assert get_mock.await_args_list[2].args[0] == "/datasets/ds-1"
+
     def test_info_displays_user_id_not_owner_id(self):
         """
         Display should show user_id field from API.
@@ -272,6 +304,37 @@ class TestModelInfo:
             result = runner.invoke(app, ["model", "info", "m-123"])
         assert "parent-789" in result.stdout
         assert "Parent Model" in result.stdout
+
+    def test_view_resolves_user_name_via_user_collection(self):
+        """
+        <user>/<name> uses /users/me, /models/users/{id}/models/, then detail.
+        """
+        model = {
+            "id": "m-1",
+            "name": "act-base",
+            "privacy": "public",
+            "user_id": "user-1",
+            "username": "alice",
+        }
+
+        async def get_side_effect(path, params=None):
+            if path == "/users/me":
+                return {"id": "user-1", "username": "alice"}
+            if path == "/models/users/user-1/models/":
+                return {"items": [{"id": "m-1", "name": "act-base"}], "total": 1}
+            if path == "/models/m-1":
+                return model
+            raise AssertionError(f"unexpected path {path}")
+
+        get_mock = AsyncMock(side_effect=get_side_effect)
+        get_patch = patch("trossen_cloud_cli.api_client.ApiClient.get", get_mock)
+        with mock_auth(), get_patch:
+            result = runner.invoke(app, ["model", "view", "alice/act-base"])
+        assert result.exit_code == 0
+        assert "act-base" in result.stdout
+        assert get_mock.await_args_list[0].args[0] == "/users/me"
+        assert get_mock.await_args_list[1].args[0] == "/models/users/user-1/models/"
+        assert get_mock.await_args_list[2].args[0] == "/models/m-1"
 
 
 # -- Model Update Tests --

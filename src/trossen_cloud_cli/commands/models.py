@@ -11,6 +11,7 @@ from rich.table import Table
 from ..api_client import ApiClient, ApiError
 from ..auth import require_auth
 from ..download import download_model
+from ..identifiers import is_user_name_format, resolve_owned_resource
 from ..output import console, print_error, print_info, print_success
 from ..types import PrivacyLevel
 from ..upload import UploadError, create_and_upload_model
@@ -18,23 +19,16 @@ from ..upload import UploadError, create_and_upload_model
 app = typer.Typer(help="Manage models")
 
 
-def is_user_name_format(identifier: str) -> bool:
-    """
-    Check if identifier is in <user>/<name> format.
-    """
-    return "/" in identifier and not identifier.startswith("/")
-
-
 async def resolve_model_identifier(client: ApiClient, identifier: str) -> dict:
     """
     Resolve a model identifier (UUID or user/name) to model info.
     """
-    if is_user_name_format(identifier):
-        # user/name format
-        return await client.get(f"/models/{identifier}")
-    else:
-        # UUID format
-        return await client.get(f"/models/{identifier}")
+    return await resolve_owned_resource(
+        client,
+        identifier,
+        detail_prefix="/models",
+        user_collection_template="/models/users/{user_id}/models/",
+    )
 
 
 @app.command("upload")

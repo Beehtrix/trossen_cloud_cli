@@ -14,6 +14,7 @@ from rich.table import Table
 from ..api_client import ApiClient, ApiError
 from ..auth import require_auth
 from ..download import download_dataset
+from ..identifiers import is_user_name_format, resolve_owned_resource
 from ..output import (
     console,
     format_size,
@@ -79,23 +80,16 @@ def _resolve_dataset_type(path: Path, dataset_type: DatasetType | None) -> Datas
     return detected
 
 
-def is_user_name_format(identifier: str) -> bool:
-    """
-    Check if identifier is in <user>/<name> format.
-    """
-    return "/" in identifier and not identifier.startswith("/")
-
-
 async def resolve_dataset_identifier(client: ApiClient, identifier: str) -> dict:
     """
     Resolve a dataset identifier (UUID or user/name) to dataset info.
     """
-    if is_user_name_format(identifier):
-        # user/name format
-        return await client.get(f"/datasets/{identifier}")
-    else:
-        # UUID format
-        return await client.get(f"/datasets/{identifier}")
+    return await resolve_owned_resource(
+        client,
+        identifier,
+        detail_prefix="/datasets",
+        user_collection_template="/datasets/users/{user_id}/datasets/",
+    )
 
 
 async def _fetch_all_episodes(client: ApiClient, dataset_id: str) -> list[dict]:
